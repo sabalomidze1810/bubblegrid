@@ -93,6 +93,12 @@ around Šiauliai.
 | 02:15–02:25 | Spoofing at Klaipėda port: the anchor's Galileo signatures fail |
 | 02:20 | BF-07 reappears, driven away with its GPS position frozen |
 
+The dispatcher page and the tour show two cases only, regional interference
+and theft, to make one point: **anchor jammed → regional; anchor clean → theft.**
+Fault and spoofing are still classified and tested in Python, but `export.py`
+leaves those trucks and the spoofed anchor out of `night.json`, so the page
+shows 30 trucks and 8 anchors.
+
 Tracker fields mimic Teltonika: `gnss_status` (AVL 69: 1 = fix, 2 = no fix),
 `jamming` (AVL 318: 0 none, 1 warning, 2 critical), ignition, speed and
 mobile-network status.

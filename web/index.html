@@ -57,6 +57,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .ldot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; box-shadow: 0 0 0 2px var(--page); }
 .ldot.dashed { background: none !important; border: 1.5px dashed var(--fault); }
 .ldiamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--anchor); border: 1.5px solid var(--page); flex: 0 0 auto; }
+.toggle.hidden { display: none !important; }   /* view toggle hidden in the two-case demo */
 .toggle { display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; border: 1px solid var(--hair); border-radius: var(--radius); padding: 2px; }
 .toggle button { height: 28px; border-radius: 3px; font-size: 12.5px; color: var(--muted); }
 .toggle button.active { background: rgba(150, 180, 220, 0.14); color: var(--text); }
@@ -180,6 +181,10 @@ body.side-collapsed #strip { transform: none; opacity: 1; pointer-events: auto; 
 .lbl.city { font-size: 13px; color: var(--muted); line-height: 16px; text-shadow: 0 0 3px var(--page), 0 0 3px var(--page); }
 .lbl.city.foreign { font-size: 12px; opacity: 0.55; }
 .lbl.country { font-family: var(--display); font-size: 14px; font-weight: 500; letter-spacing: 0.18em; color: var(--limb); opacity: 0.75; }
+.lbl.callout { padding: 8px 12px; background: rgba(3, 6, 13, 0.82); border: 1px solid currentColor; border-radius: var(--radius); }
+.lbl.callout .ct { font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
+.lbl.callout .cs { font-size: 14px; color: var(--text); margin-top: 2px; }
+.lbl.evidence { font-size: 11.5px; color: var(--regional); text-shadow: 0 0 3px var(--page), 0 0 3px var(--page); }
 .lbl.pill { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px; background: var(--panel);
             border: 1px solid var(--hair); border-radius: var(--radius); font-size: 13px; }
 .lbl.pill .pdot { width: 7px; height: 7px; border-radius: 50%; }
@@ -224,6 +229,19 @@ body.side-collapsed #strip { transform: none; opacity: 1; pointer-events: auto; 
 
 .maplibregl-canvas { cursor: default; }
 body.touring, body.touring * { cursor: none !important; }
+/* During the tour: sidebar collapsed, timeline hidden, no hover on the map */
+body.touring #timeline, body.touring #zoom { display: none; }
+body.touring #map { pointer-events: none; }
+/* Comparison card (tour, from 24 s): bottom centre, above the footnote */
+#compare { position: absolute; z-index: 3; left: 50%; bottom: 46px; transform: translate(-50%, 12px); opacity: 0;
+           transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); pointer-events: none;
+           padding: 14px 22px; background: rgba(3, 6, 13, 0.85); border: 1px solid var(--hair); border-radius: var(--radius);
+           font-family: var(--display); font-size: 22px; font-weight: 400; white-space: nowrap; }
+#compare.on { opacity: 1; transform: translate(-50%, 0); }
+#compare b { font-weight: 600; letter-spacing: 0.04em; }
+#compare b.r { color: var(--regional); }
+#compare b.t { color: var(--theft); }
+#compare .sep { color: var(--muted); margin: 0 18px; }
 </style>
 </head>
 <body>
@@ -243,13 +261,12 @@ body.touring, body.touring * { cursor: none !important; }
   <div class="eyebrow">Legend</div>
   <div class="legend-grid">
     <div class="legend-item"><span class="ldot" style="background:var(--normal)"></span>Normal</div>
-    <div class="legend-item"><span class="ldot" style="background:var(--theft)"></span>Likely theft</div>
     <div class="legend-item"><span class="ldot" style="background:var(--regional)"></span>Regional</div>
-    <div class="legend-item"><span class="ldot" style="background:var(--spoofing)"></span>Spoofing</div>
-    <div class="legend-item"><span class="ldot dashed"></span>Fault or silent</div>
+    <div class="legend-item"><span class="ldot" style="background:var(--theft)"></span>Likely theft</div>
+    <div class="legend-item"><span class="ldot dashed"></span>Silent</div>
     <div class="legend-item"><span class="ldiamond"></span>Galileo anchor</div>
   </div>
-  <div class="toggle">
+  <div class="toggle hidden">
     <button data-view="dispatcher" class="active">Dispatcher view</button>
     <button data-view="network">Network view</button>
   </div>
@@ -287,6 +304,7 @@ body.touring, body.touring * { cursor: none !important; }
   <button id="zoom-out" aria-label="Zoom out">−</button>
 </div>
 
+<div id="compare"></div>
 <div id="foot"></div>
 <pre id="debug" style="display:none"></pre>
 
@@ -296,8 +314,7 @@ const COLORS = { normal: '#9ff3da', regional: '#ffb547', theft: '#ff7a59', fault
 const ANCHOR_COLORS = { clean: '#3fdca0', jammed: '#ffb547', spoofed: '#a78bfa' };   // a hit anchor takes the colour of what hit it
 const SEVERITY = { theft: 4, spoofing: 3, fault: 2, regional: 1, normal: 0 };
 const LIST_ORDER = { theft: 0, spoofing: 1, fault: 2, regional: 3, normal: 9 };
-const CHIPS = [['all', 'All'], ['attention', 'Needs attention'], ['theft', 'Theft'],
-               ['regional', 'Regional'], ['fault', 'Faults'], ['spoofing', 'Spoofing']];
+const CHIPS = [['all', 'All'], ['attention', 'Needs attention'], ['theft', 'Theft'], ['regional', 'Regional']];
 const LITHUANIA = [[20.93, 53.89], [26.84, 56.45]];
 const PAD = { top: 84, bottom: 132, left: 336, right: 448 };
 const CITIES = [
@@ -343,7 +360,7 @@ const CAPTIONS = [
 const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 
 const S = { tf: 0, playing: false, pinned: null, filter: 'all', view: 'dispatcher', anchor: null,
-            autoCam: false, holdUntil: 0, regionalLevel: 0, captionOverride: null, captionUntil: 0 };
+            autoCam: false, holdUntil: 0, regionalLevel: 0, captionOverride: null, captionUntil: 0, linkLevel: 0 };
 let D = null, N = 0, uiKey = '';
 
 // ---------- map style: warm night lights at country zoom, night-graded imagery up close ----------
@@ -454,7 +471,7 @@ function addDataLayers() {
     map.addImage(`a-${st}-sel`, diamondImage(c, true), { pixelRatio: 2 });
   }
   for (const [st, c] of Object.entries(COLORS)) map.addImage(`dash-${st}`, dashedRing(c), { pixelRatio: 2 });
-  for (const id of ['glows', 'outlines', 'anchors', 'trucks']) map.addSource(id, { type: 'geojson', data: empty });
+  for (const id of ['glows', 'outlines', 'links', 'anchors', 'trucks']) map.addSource(id, { type: 'geojson', data: empty });
 
   // Areas (lowest)
   map.addLayer({ id: 'area-glow', type: 'circle', source: 'glows', paint: {
@@ -467,11 +484,17 @@ function addDataLayers() {
   map.addLayer({ id: 'theft-line', type: 'line', source: 'outlines', filter: ['==', ['get', 'status'], 'theft'],
     paint: { 'line-color': COLORS.theft, 'line-width': 1.6, 'line-dasharray': [3, 3], 'line-opacity': ['*', 0.95, ['get', 'opacity']] } });
 
-  // Anchors (below trucks): soft glow + filled diamond
+  // Thin dashed line from the theft bubble to the anchor that stays clean
+  map.addLayer({ id: 'anchor-link', type: 'line', source: 'links',
+    paint: { 'line-color': ANCHOR_COLORS.clean, 'line-width': 1.6, 'line-dasharray': [2, 2.5], 'line-opacity': ['get', 'opacity'] } });
+  // Anchors (below trucks): soft glow + pulse when they matter + filled diamond
   map.addLayer({ id: 'anchor-glow', type: 'circle', source: 'anchors', filter: ['!=', ['get', 'hidden'], 1],
-    paint: { 'circle-radius': 16, 'circle-color': ['get', 'color'], 'circle-blur': 1, 'circle-opacity': 0.35 } });
+    paint: { 'circle-radius': ['*', 16, ['get', 'size']], 'circle-color': ['get', 'color'], 'circle-blur': 1, 'circle-opacity': 0.35 } });
+  map.addLayer({ id: 'anchor-pulse', type: 'circle', source: 'anchors', filter: ['all', ['!=', ['get', 'hidden'], 1], ['==', ['get', 'pulse'], 1]],
+    paint: { 'circle-radius': 10, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': ['get', 'color'],
+             'circle-stroke-width': 2, 'circle-stroke-opacity': 0 } });
   map.addLayer({ id: 'anchors', type: 'symbol', source: 'anchors', filter: ['!=', ['get', 'hidden'], 1],
-    layout: { 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+    layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['get', 'size'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   map.addLayer({ id: 'anchor-hit', type: 'circle', source: 'anchors', filter: ['!=', ['get', 'hidden'], 1],
     paint: { 'circle-radius': 12, 'circle-opacity': 0 } });
 
@@ -495,7 +518,7 @@ function addDataLayers() {
     paint: { 'icon-opacity': ['get', 'op'] } });
   map.addLayer({ id: 'truck-flash', type: 'circle', source: 'trucks', filter: ['==', ['get', 'flash'], 1],
     paint: { 'circle-radius': ['+', ['get', 'r'], 5], 'circle-color': 'rgba(0,0,0,0)',
-             'circle-stroke-color': COLORS.theft, 'circle-stroke-width': 2, 'circle-stroke-opacity': 0 } });
+             'circle-stroke-color': ['get', 'ring'], 'circle-stroke-width': 2, 'circle-stroke-opacity': 0 } });
   map.addLayer({ id: 'truck-sel', type: 'circle', source: 'trucks', filter: ['==', ['get', 'sel'], 1],
     paint: { 'circle-radius': ['+', ['get', 'r'], 8], 'circle-color': 'rgba(0,0,0,0)',
              'circle-stroke-color': '#e8eef6', 'circle-stroke-width': 1.5 } });
@@ -685,8 +708,8 @@ function truckStyle(t, sel) {
     s = { ...base, r: 7, fill: c, fillOp: 0, ring: c, ringOp: 0, op: 1, outline: 0, dashed: 1,
           dashIcon: `dash-${t.silent ? t.status : 'fault'}`, glow: t.status === 'theft' ? 1 : 0,
           pulse: t.status === 'theft' ? 1 : 0 };
-  } else if (evidence) {                           // flagged noise: flashes red
-    s = { ...base, r: 4.5, fill: COLORS.theft, fillOp: 1, ring: COLORS.theft, ringOp: 0.7, op: 1, flash: 1 };
+  } else if (evidence) {                           // just flagged jamming: small amber dot (evidence, not a suspect)
+    s = { ...base, r: 4.5, fill: COLORS.regional, fillOp: 1, ring: COLORS.regional, ringOp: 0.7, op: 1, flash: 1 };
   } else if (!problem) {
     const quiet = S.view === 'dispatcher' && t.fleet === 'other';
     s = { ...base, r: quiet ? 2 : 3.2, fill: c, fillOp: quiet ? 0.28 : 0.55, ring: c, ringOp: quiet ? 0 : 0.25, op: quiet ? 0.5 : 1 };
@@ -726,10 +749,10 @@ function labelEl(key, cls, html, color) {
   return L;
 }
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const UI_PANELS = ['#brand', '#legend', '#topright', '#chips', '#alerts', '#side', '#strip', '#timeline', '#zoom', '#foot',
+const UI_PANELS = ['#brand', '#legend', '#topright', '#chips', '#alerts', '#side', '#strip', '#timeline', '#zoom', '#foot', '#compare.on',
                    '#caption .cap.on', '#edge', '.maplibregl-popup'];
 
-function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel) {
+function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel, callouts = []) {
   for (const L of labelEls.values()) L.used = false;
   const W = innerWidth, H = innerHeight;
   const blocked = [];
@@ -755,7 +778,7 @@ function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel) {
     pos.set(t.key, p);
     const s = styles[i];
     if (s.op < 0.6) return;
-    const k = s.r + 3;
+    const k = s.r + (t.status !== 'normal' || t.key === sel ? 11 : 3);   // incident trucks: room for ring + pulse
     blocked.push({ x: p.x - k, y: p.y - k, w: 2 * k, h: 2 * k });
   });
   const besideDot = (L, p, r) => [
@@ -773,6 +796,17 @@ function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel) {
     const cands = besideDot(L, pos.get(t.key), s.r + (t.key === sel ? 11 : 4));
     show(L, cands.find(fits) || cands[0]);
   });
+
+  // evidence trucks inside a theft bubble (close zoom): tiny "flagging jamming" label
+  if (map.getZoom() >= 13) {
+    trucks.forEach((t, i) => {
+      if (!styles[i].flash) return;
+      const L = labelEl('e:' + t.key, 'evidence', 'flagging jamming');
+      const cands = besideDot(L, pos.get(t.key), styles[i].r + 7);
+      const r = cands.find(fits);
+      if (r) show(L, r); else L.used = false;
+    });
+  }
 
   // area pills at the edge of each area; spoofing first so regional never covers it
   const order = { theft: 0, spoofing: 1, regional: 2 };
@@ -796,12 +830,26 @@ function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel) {
     if (!placed) labelEls.get('b:' + b.key).used = false;
   }
 
-  // anchors: never drawn over a truck or a label (the open one always stays)
+  // anchors: never drawn over a truck or a label (the open one and story anchors always stay)
+  const story = new Set(callouts.map(c => c.id));
   for (const f of anchorFeatures) {
     const p = map.project(f.geometry.coordinates);
-    const r = { x: p.x - 8, y: p.y - 8, w: 16, h: 16 };
-    f.properties.hidden = !blocked.some(b => overlaps(r, b)) || f.properties.id === S.anchor ? 0 : 1;
+    const k = 8 * f.properties.size;
+    const r = { x: p.x - k, y: p.y - k, w: 2 * k, h: 2 * k };
+    f.properties.hidden = !blocked.some(b => overlaps(r, b)) || f.properties.id === S.anchor || story.has(f.properties.id) ? 0 : 1;
     if (!f.properties.hidden) blocked.push(r);
+  }
+  // callouts next to the story anchors: "Anchor A02 · JAMMED too / Wide area → regional"
+  for (const c of callouts) {
+    const a = D.anchors.find(x => x.id === c.id);
+    const p = map.project([a.lon, a.lat]);
+    if (p.x < 0 || p.y < 0 || p.x > W || p.y > H) continue;
+    const L = labelEl('co:' + c.id, 'callout', `<div class="ct">${esc(c.title)}</div><div class="cs">${esc(c.sub)}</div>`, c.color);
+    const d = 22 * (tour ? 1.6 : 1);
+    const cands = [{ x: p.x + d, y: p.y - L.h / 2 }, { x: p.x - d - L.w, y: p.y - L.h / 2 },
+                   { x: p.x - L.w / 2, y: p.y - d - L.h }, { x: p.x - L.w / 2, y: p.y + d }].map(q => ({ ...q, w: L.w, h: L.h }));
+    show(L, cands.find(fits) || cands[0]);
+    L.el.style.opacity = c.opacity;
   }
 
   // country + city labels at country zoom; they move around markers
@@ -835,12 +883,40 @@ function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel) {
   for (const L of labelEls.values()) if (!L.used) L.el.style.visibility = 'hidden';
 }
 
+// Visual offset only: inside the theft bubble, push markers apart on screen so the silent
+// truck, the trucks parked beside it and the passing truck are all visible.
+function spreadInsideTheftBubble(trucks, styles, bubbles) {
+  const b = bubbles.find(x => x.status === 'theft');
+  if (!b || map.getZoom() < 13) return;
+  const c = map.project([b.lon, b.lat]);
+  const rPx = b.radius_m * pxPerMetre(b.lat);
+  const items = trucks.map((t, i) => ({ t, s: styles[i], p: map.project([t.lon, t.lat]) }))
+    .filter(o => o.s.op >= 0.6 && Math.hypot(o.p.x - c.x, o.p.y - c.y) <= rPx * 1.25);
+  const MIN = 34;
+  for (let iter = 0; iter < 6; iter++) {
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], o = items[j];
+      let dx = o.p.x - a.p.x, dy = o.p.y - a.p.y, d = Math.hypot(dx, dy);
+      if (d >= MIN) continue;
+      if (d < 0.5) { dx = 1; dy = 0.3; d = Math.hypot(dx, dy); }
+      const push = (MIN - d) / 2, ux = dx / d, uy = dy / d;
+      // the silent / incident truck stays put; neighbours move
+      const aFixed = a.t.status !== 'normal', oFixed = o.t.status !== 'normal';
+      const ka = aFixed ? 0 : oFixed ? 2 : 1, ko = oFixed ? 0 : aFixed ? 2 : 1;
+      a.p = { x: a.p.x - ux * push * ka, y: a.p.y - uy * push * ka };
+      o.p = { x: o.p.x + ux * push * ko, y: o.p.y + uy * push * ko };
+    }
+  }
+  for (const o of items) { const ll = map.unproject([o.p.x, o.p.y]); o.t.lat = ll.lat; o.t.lon = ll.lng; }
+}
+
 function renderMap(now) {
   const m = moment();
   const sel = selectedKey(m);
   const trucks = interpolatedTrucks();
   const styles = trucks.map(t => truckStyle(t, sel));
   const bubbles = interpolatedBubbles(now);
+  spreadInsideTheftBubble(trucks, styles, bubbles);
 
   map.getSource('trucks').setData({ type: 'FeatureCollection', features: trucks.map((t, i) => ({
     type: 'Feature', geometry: { type: 'Point', coordinates: [t.lon, t.lat] }, properties: { key: t.key, ...styles[i] } })) });
@@ -870,15 +946,36 @@ function renderMap(now) {
   map.getSource('outlines').setData({ type: 'FeatureCollection', features: outlines.map(o => ({
     type: 'Feature', geometry: o.geom, properties: { status: o.status, opacity: o.opacity } })) });
 
+  // The two anchors that tell the story: the regional one (jammed too) and the theft one (clean).
+  const theftB = bubbles.find(b => b.status === 'theft' && b.anchors.length);
+  const theftAnchor = theftB && D.anchors.find(a => a.id === theftB.anchors[0]);
+  const linkLevel = theftB ? (tour ? S.linkLevel : 1) * theftB.grow : 0;
+  map.getSource('links').setData({ type: 'FeatureCollection', features: theftAnchor && linkLevel > 0 ? [{
+    type: 'Feature', properties: { opacity: 0.9 * linkLevel },
+    geometry: { type: 'LineString', coordinates: [[theftB.lon, theftB.lat], [theftAnchor.lon, theftAnchor.lat]] } }] : [] });
+  const anchorSize = tour ? 1.6 : 1;   // anchors read bigger than trucks in the video
   const anchorFeatures = D.anchors.map(a => {
     let st = m.anchors.find(x => x.id === a.id).status;
     // the regional anchor changes colour together with the trucks
     if (a.id === regionalAnchorId) st = S.regionalLevel > 0.5 ? 'jammed' : 'clean';
+    const pulse = (a.id === regionalAnchorId && S.regionalLevel > 0.5) ||
+                  (theftAnchor && a.id === theftAnchor.id && linkLevel > 0.5) ? 1 : 0;
     return { type: 'Feature', geometry: { type: 'Point', coordinates: [a.lon, a.lat] },
-             properties: { id: a.id, icon: `a-${st}${S.anchor === a.id ? '-sel' : ''}`, color: ANCHOR_COLORS[st], hidden: 0 } };
+             properties: { id: a.id, icon: `a-${st}${S.anchor === a.id ? '-sel' : ''}`, color: ANCHOR_COLORS[st],
+                           hidden: 0, pulse, size: anchorSize, status: st } };
   });
-  layoutLabels(trucks, styles, bubbles, anchorFeatures, sel);
+  const callouts = [];
+  if (regionalAnchorId && S.regionalLevel > 0.5)
+    callouts.push({ id: regionalAnchorId, color: ANCHOR_COLORS.jammed, opacity: S.regionalLevel,
+                    title: `Anchor ${regionalAnchorId} · JAMMED too`, sub: 'Wide area → regional' });
+  if (theftAnchor && linkLevel > 0.5)
+    callouts.push({ id: theftAnchor.id, color: ANCHOR_COLORS.clean, opacity: linkLevel,
+                    title: `Anchor ${theftAnchor.id} · ${Math.round(km(theftB, theftAnchor))} km · CLEAN`, sub: 'Only this spot → local jammer' });
+  layoutLabels(trucks, styles, bubbles, anchorFeatures, sel, callouts);
   map.getSource('anchors').setData({ type: 'FeatureCollection', features: anchorFeatures });
+  const aphase = (now % 1800) / 1800;
+  map.setPaintProperty('anchor-pulse', 'circle-radius', (10 + 26 * ease(aphase)) * anchorSize);
+  map.setPaintProperty('anchor-pulse', 'circle-stroke-opacity', 0.85 * (1 - aphase));
 
   // Slow coral pulse on theft; quick red flash on trucks that just flagged jamming
   const phase = (now % 2400) / 2400;
@@ -1133,7 +1230,7 @@ function advancePlayback(now, dt) {
 // Edge marker: when the theft bubble's anchor is off-screen, point at it from the edge.
 function updateEdgeMarker() {
   const el = $('#edge');
-  const b = map.getZoom() >= 12 && moment().bubbles.find(x => x.status === 'theft' && x.anchors.length);
+  const b = map.getZoom() >= 12 && !(tour && S.linkLevel === 0) && moment().bubbles.find(x => x.status === 'theft' && x.anchors.length);
   const a = b && D.anchors.find(x => x.id === b.anchors[0]);
   if (!a) { el.style.display = 'none'; return; }
   const W = innerWidth, H = innerHeight;
@@ -1156,8 +1253,8 @@ function updateEdgeMarker() {
 let capKey = null;
 function updateCaption(now) {
   let cap = null;
-  if (S.captionOverride) cap = S.captionOverride;
-  else if (S.playing || tour) cap = CAPS.find(c => S.tf >= c.from_i && S.tf < c.to_i) || null;
+  if (tour) cap = S.captionOverride;          // the tour's own keyframed captions only
+  else if (S.playing) cap = CAPS.find(c => S.tf >= c.from_i && S.tf < c.to_i) || null;
   const key = cap ? cap.kicker + cap.text : '';
   if (key === capKey) return;
   capKey = key;
@@ -1175,74 +1272,88 @@ function updateCaption(now) {
 
 // ---------- demo tour (press D, Esc stops) ----------
 let tour = null;
-function animateTime(from, to, ms, me) {
-  const t0 = performance.now();
-  S.playing = false;
-  return new Promise(res => {
-    const step = now => {
-      if (me.stopped) return res();
-      const x = Math.min(1, (now - t0) / ms);
-      S.tf = lerp(from, to, x);
-      if (x < 1) requestAnimationFrame(step); else res();
-    };
-    requestAnimationFrame(step);
-  });
-}
-// The 30-second video story. Times are seconds from pressing D.
-const TOUR = {
-  overview:   { at: 0,  caption: { kicker: 'Lithuania, 02:00', text: "Baltic Freight's trucks on the road." } },
-  west:       { at: 3,  caption: { kicker: 'West Lithuania', accent: 'regional',
-                                   text: 'Many trucks hit across kilometers. The anchor is hit too. <em>Regional interference: keep driving.</em>' } },
-  truckStop:  { at: 10 },
-  slowMotion: { at: 13, caption: { kicker: 'Kaunas, A1 truck stop', accent: 'theft',
-                                   text: 'One parked truck goes silent. Only its neighbors flag noise. The anchor stays clean.' } },
-  verdict:    { at: 23, caption: { kicker: 'BF-07 · Kaunas A1 truck stop', accent: 'theft', verdict: true,
-                                   text: 'Likely theft. <em>Call the police.</em>' } },
-  end:        { at: 30 },
-};
-async function runTour() {
-  if (tour) return;
-  const me = tour = { stopped: false };
-  document.body.classList.add('touring');
-  const t0 = performance.now();
-  const at = s => new Promise(res => { const tick = () => (me.stopped || performance.now() - t0 >= s * 1000) ? res() : requestAnimationFrame(tick); tick(); });
-  const guard = () => { if (me.stopped) throw new Error('stopped'); };
-  const idx = t => indexOfTime(t);
+// The 30-second video: one idea, "anchor jammed → regional; anchor clean → theft".
+// Driven by WALL-CLOCK keyframes (seconds since D), not by the data clock, so every
+// recording is identical. Everything below is display; the verdicts come from night.json.
+const TOUR_LENGTH = 30.0;
+const TOUR_CLOCK = [   // [wall seconds, data time]
+  [0, '02:00:00'], [3, '02:04:00'], [4, '02:05:00'], [10, '02:07:30'], [12, '02:07:30'], [22, '02:11:00'], [30, '02:11:00'],
+];
+const TOUR_REGIONAL_ON = 4.0;   // regional trucks, area and anchor turn amber together
+const TOUR_LINK_ON = 17.5;      // dashed line to the clean anchor, pulse, callout
+const TOUR_BANNER_ON = 22.0;
+const TOUR_COMPARE_ON = 24.0;
+const TOUR_CAPTIONS = [         // [from, to, caption]; the first is filled in from the data
+  [0, 3, null],
+  [3, 10, { kicker: 'West Lithuania', accent: 'regional', text: 'Wide interference, anchor jammed too. <em>Keep driving.</em>' }],
+  [12, 22, { kicker: 'Kaunas, A1 truck stop', accent: 'theft', text: 'Only 200 m. <em>Anchor 2 km away is clean.</em>' }],
+];
+const TOUR_BANNER = { title: 'Likely theft', line: 'BF-07 · Kaunas A1 truck stop · 02:08', action: 'Likely theft. Call the driver. No answer → police.' };
+const TOUR_COMPARE = 'West: anchor jammed → <b class="r">REGIONAL</b><span class="sep">|</span>Kaunas: anchor clean → <b class="t">THEFT</b>';
+
+function tourCameras() {
   const theft = D.moments.find(m => m.bubbles.some(b => b.status === 'theft')).bubbles.find(b => b.status === 'theft');
-  const cubic = { easing: easeInOutCubic, essential: true };
-  try {
-    // 0–3 s: Lithuania at night, calm; the clock ticks and the camera drifts in slightly
-    S.playing = false; S.autoCam = false; closePopup(); select(null); setView('dispatcher'); setFilter('all');
-    S.tf = idx('02:00:00'); A.ack.clear(); A.toasts = []; A.lastIndex = S.tf; S.regionalLevel = 0;
-    fitLithuania(0);
-    map.easeTo({ zoom: map.getZoom() + 0.12, duration: 3000, ...cubic });
-    S.captionOverride = TOUR.overview.caption;
-    animateTime(idx('02:00:00'), idx('02:03:30'), 3000, me);
-    await at(TOUR.west.at); guard();
-    // 3–10 s: camera to the west; trucks + anchor turn amber together; amber area
-    autoFly('regional', 2600);
-    await animateTime(idx('02:03:30'), idx('02:05:00'), 1500, me); guard();
-    S.captionOverride = TOUR.west.caption;
-    animateTime(idx('02:05:00'), idx('02:07:30'), (TOUR.truckStop.at - 4.5) * 1000, me);
-    await at(TOUR.truckStop.at); guard();
-    // 10–13 s: smooth zoom to the Kaunas A1 truck stop
-    S.captionOverride = null;
-    map.flyTo({ center: [theft.lon, theft.lat], zoom: 15.7, duration: 3000, curve: 1.6, ...cubic });
-    await at(TOUR.slowMotion.at); guard();
-    // 13–23 s: slow motion; BF-07 goes silent, neighbours flash, 200 m bubble, banner
-    S.captionOverride = TOUR.slowMotion.caption;
-    map.easeTo({ zoom: 15.95, duration: 10000, ...cubic });
-    await animateTime(idx('02:07:30'), idx('02:14:00'), (TOUR.verdict.at - TOUR.slowMotion.at) * 1000, me); guard();
-    // 23–30 s: verdict, held (the pulse keeps moving, the camera drifts a little)
-    S.captionOverride = TOUR.verdict.caption;
-    map.easeTo({ zoom: 16.1, duration: 7000, ...cubic });
-    await at(TOUR.end.at);
-  } catch (e) { /* stopped with Esc */ }
-  S.captionOverride = null;
-  document.body.classList.remove('touring');
-  tour = null;
+  const reg = D.moments.find(m => m.bubbles.some(b => b.status === 'regional')).bubbles.find(b => b.status === 'regional');
+  const a05 = D.anchors.find(a => a.id === theft.anchors[0]);
+  const cam = (bounds, padding) => { const c = map.cameraForBounds(bounds, { padding }); return { center: c.center.toArray ? c.center.toArray() : [c.center.lng, c.center.lat], zoom: c.zoom }; };
+  const overview = cam(LITHUANIA, 10);
+  const west = cam(boundsOf([reg], reg.radius_m * 1.15), 30);
+  const stop = { center: [theft.lon, theft.lat], zoom: 15.6 };
+  const both = cam(boundsOf([theft, a05], 260), { top: 150, bottom: 40, left: 60, right: 60 });
+  // [wall seconds, camera]; eased between keys, panning first so long flights stay smooth
+  return [[0, overview], [3, { ...overview, zoom: overview.zoom + 0.08 }], [5.5, west], [10, { ...west, zoom: west.zoom + 0.1 }],
+          [12, stop], [16.5, { ...stop, zoom: stop.zoom + 0.15 }], [19, both], [TOUR_LENGTH, { ...both, zoom: both.zoom + 0.12 }]];
 }
-function stopTour() { if (!tour) return; tour.stopped = true; map.stop(); }
+function keyframe(keys, s, mix) {
+  if (s <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1] = keys[i], [t0, v0] = keys[i - 1];
+    if (s <= t1) return mix(v0, v1, (s - t0) / (t1 - t0));
+  }
+  return keys[keys.length - 1][1];
+}
+function runTour() {
+  if (tour) return;
+  closePopup(); select(null); setView('dispatcher'); setFilter('all'); setSidebar(true);
+  S.playing = false; S.autoCam = false; A.ack.clear(); A.toasts = []; A.bannerKey = A.toastKey = '-';
+  const clock = TOUR_CLOCK.map(([s, t]) => [s, indexOfTime(t)]);
+  const caps = TOUR_CAPTIONS.map(([a, b, c]) => [a, b, c || { kicker: '02:00',
+    text: `${D.moments[0].trucks.length} trucks · ${D.anchors.length} Galileo anchors · 02:00` }]);
+  tour = { t0: performance.now(), clock, caps, cams: tourCameras(), done: false, bannerShown: false };
+  document.body.classList.add('touring');
+  $('#compare').classList.remove('on');
+  $('#alerts').innerHTML = '';
+}
+function tourFrame(now) {
+  const s = Math.min(TOUR_LENGTH, (now - tour.t0) / 1000);
+  S.tf = keyframe(tour.clock, s, (a, b, k) => lerp(a, b, k));
+  S.regionalLevel = Math.max(0, Math.min(1, (s - TOUR_REGIONAL_ON) / 0.8));
+  S.linkLevel = Math.max(0, Math.min(1, (s - TOUR_LINK_ON) / 0.8));
+  const cam = keyframe(tour.cams, s, (a, b, k) => {
+    const kc = easeInOutCubic(Math.min(1, k / 0.6)), kz = easeInOutCubic(k);
+    return { center: [lerp(a.center[0], b.center[0], kc), lerp(a.center[1], b.center[1], kc)], zoom: lerp(a.zoom, b.zoom, kz) };
+  });
+  map.jumpTo(cam);
+  const cap = tour.caps.find(([a, b]) => s >= a && s < b);
+  S.captionOverride = cap ? cap[2] : null;
+  if (s >= TOUR_BANNER_ON && !tour.bannerShown) {
+    tour.bannerShown = true;
+    flashEdges();
+    $('#alerts').innerHTML = `<div class="banner"><div class="b-eyebrow">New · ${esc(TOUR_BANNER.title)}</div><div class="b-buttons"></div>` +
+      `<div class="b-line">${esc(TOUR_BANNER.line)}</div><div class="b-action">${esc(TOUR_BANNER.action)}</div></div>`;
+  }
+  $('#compare').classList.toggle('on', s >= TOUR_COMPARE_ON);
+  if (s >= TOUR_LENGTH) tour.done = true;   // hold the last frame; no loop. Esc returns to the page.
+}
+function stopTour() {
+  if (!tour) return;
+  tour = null;
+  S.captionOverride = null; S.linkLevel = 0;
+  document.body.classList.remove('touring');
+  $('#compare').classList.remove('on');
+  A.bannerKey = A.toastKey = '-';
+  setSidebar(false);
+}
 
 // ---------- wiring ----------
 function wire() {
@@ -1302,11 +1413,15 @@ function loop(now) {
 function frame(now) {
   const dt = Math.min(100, now - lastNow);
   lastNow = now;
-  advancePlayback(now, dt);
-  // regional trucks, area and anchor change colour together (about 0.8 s)
-  const regionalNow = moment().bubbles.some(b => b.status === 'regional');
-  S.regionalLevel = Math.max(0, Math.min(1, S.regionalLevel + (regionalNow ? 1 : -1) * dt / 800));
-  updateAlerts(now);
+  if (tour) {
+    if (!tour.done) tourFrame(now);
+  } else {
+    advancePlayback(now, dt);
+    // regional trucks, area and anchor change colour together (about 0.8 s)
+    const regionalNow = moment().bubbles.some(b => b.status === 'regional');
+    S.regionalLevel = Math.max(0, Math.min(1, S.regionalLevel + (regionalNow ? 1 : -1) * dt / 800));
+    updateAlerts(now);
+  }
   updateCaption(now);
   updateEdgeMarker();
   renderUi();
@@ -1320,6 +1435,7 @@ async function start() {
   D = data;
   N = D.moments.length - 1;
   $('#foot').textContent = D.meta.footnote;
+  $('#compare').innerHTML = TOUR_COMPARE;
   map.setPadding(PAD);
   fitLithuania();
   addDataLayers();

@@ -20,6 +20,7 @@ from classifier import VERDICTS, classify_moment, distance_km, load
 OUT = Path(__file__).parent / "web" / "data" / "night.json"
 FLEET = "Baltic Freight"
 NOISE_OK_BELOW = 30  # anchor noise level above this fails the noise check
+HIDDEN_STATUSES = {"fault", "spoofing"}   # not shown in the two-case demo page
 
 PLACES = [
     ("Klaipėda port", 55.700, 21.130),
@@ -118,11 +119,19 @@ def main():
     events, seen = [], set()
     moments = []
 
-    for t in times:
-        verdicts, areas = classify_moment(night, t)
+    # The demo page shows two cases only: regional interference and theft.
+    # Fault and spoofing stay in the classifier and its tests, but trucks and
+    # anchors involved in them are left out of night.json entirely.
+    classified = [(t, *classify_moment(night, t)) for t in times]
+    hidden = {tid for _, verdicts, _ in classified for tid, v in verdicts.items()
+              if v["status"] in HIDDEN_STATUSES}
+    hidden_anchors = {aid for (aid, _), s in night["anchor_states"].items() if s["status"] == "spoofed"}
+
+    for t, verdicts, areas in classified:
+        areas = [a for a in areas if a["kind"] not in HIDDEN_STATUSES]
         # Last record per truck; a silent truck stays at its last known position.
         now = {tid: [r for r in rows if r["t"] <= t][-1]
-               for tid, rows in night["trucks"].items()}
+               for tid, rows in night["trucks"].items() if tid not in hidden}
 
         trucks, incidents = [], {}
         for tid in sorted(now):
@@ -168,6 +177,8 @@ def main():
 
         anchors = []
         for aid in night["anchors"]:
+            if aid in hidden_anchors:
+                continue
             state = night["anchor_states"][(aid, t)]
             anchors.append({"id": aid, "status": state["status"],
                             "noise": state["noise"], "checks": anchor_checks(state)})
@@ -192,7 +203,7 @@ def main():
             "labels": {s: label for s, (label, _) in VERDICTS.items()},
         },
         "anchors": [{"id": a["id"], "name": a["name"], "lat": a["lat"], "lon": a["lon"]}
-                    for a in night["anchors"].values()],
+                    for a in night["anchors"].values() if a["id"] not in hidden_anchors],
         "events": events,
         "moments": moments,
     }
@@ -201,7 +212,10 @@ def main():
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     print(f"Wrote {OUT.relative_to(Path(__file__).parent)}: {len(moments)} moments, "
+          f"{len(moments[0]['trucks'])} trucks, {len(data['anchors'])} anchors, "
           f"{OUT.stat().st_size // 1024} KB (SIMULATED DATA)")
+    print(f"  left out (fault / spoofing): trucks {', '.join(sorted(hidden))}; "
+          f"anchors {', '.join(sorted(hidden_anchors)) or '-'}")
     for e in events:
         print(f"  event {e['t']}  {e['status']}")
 
