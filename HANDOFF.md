@@ -10,17 +10,20 @@ size of the "interference bubble". No new hardware on trucks.
 
 ## Done (all on GitHub, main branch)
 - generate_data.py → data/: one simulated night, 3 Nov 2026 02:00–02:30,
-  45 trucks (15 "Baltic Freight" BF-01..15, 30 other fleets), 9 anchors.
+  50 trucks (15 "Baltic Freight" BF-01..15, 35 other fleets), 10 anchors.
   Events: regional 02:05–02:20 (Klaipėda–Šilutė–Tauragė, anchor A02
   jammed, checks = -1); theft from 02:08 at a real A1 rest stop near
   Kaunas (BF-07, X-01, X-02 within ~100 m, anchor A05 "Kaunas east (A1)"
   ~2 km away clean); BF-07 driven away from 02:20 (engine on, CAN speed,
   position frozen); fault BF-12 near Vievis from 02:10 (no fix, no
   jamming); spoofing 02:15–02:25 at Klaipėda port (anchor A01 checks = 0).
-- Theft event (current): from 02:08 BF-07 goes SILENT (no records 02:08–02:20,
+- Theft event (current): from 02:09 BF-07 goes SILENT (no records 02:09–02:20,
   GPS and mobile jammed together). X-01 (~35 m, jamming 2) and X-02 (~70 m,
-  jamming 1) flag jamming 02:08–02:13:30 and keep 4G; X-27 (02:08) and X-24
-  (02:10) pass on the A1 and flag noise ~200 m away; A05 2 km away clean.
+  jamming 1) flag jamming 02:09–02:14:30 and keep 4G; X-27 passes at 02:09 and
+  flags ~200 m away; X-24 drives slowly through the ring and flags jamming
+  02:12:30–02:13:00, then is normal again; A05 2 km away clean.
+- Demo page shows regional + theft only (export.py drops fault/spoofing trucks
+  and anchor A01): 45 trucks, 9 anchors. D = 20.0 s wall-clock keyframe tour.
   BF-07 reappears at 02:20 driven away (moving while invisible).
 - classifier.py: plain rules, applied in this order (as in the code):
   0. Silent truck (missed its 30 s report) + trucks within 1 km of its last

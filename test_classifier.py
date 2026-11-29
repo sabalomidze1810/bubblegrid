@@ -86,10 +86,10 @@ class TestTheft(unittest.TestCase):
 
 
 class TestSilentTheft(unittest.TestCase):
-    def test_bf07_sends_nothing_from_0208_to_0220(self):
+    def test_bf07_sends_nothing_from_0209_to_0220(self):
         times = {r["t"].strftime("%H:%M:%S") for r in NIGHT["trucks"]["BF-07"]}
-        self.assertIn("02:07:30", times)
-        self.assertFalse({t for t in times if "02:08:00" <= t < "02:20:00"})
+        self.assertIn("02:08:30", times)
+        self.assertFalse({t for t in times if "02:09:00" <= t < "02:20:00"})
 
     def test_neighbours_keep_4g_and_flag_jamming_briefly(self):
         for tid in ("X-01", "X-02"):
@@ -99,12 +99,12 @@ class TestSilentTheft(unittest.TestCase):
             self.assertTrue(2 <= len(flagged) <= 14, (tid, len(flagged)))   # a few minutes
 
     def test_theft_from_the_first_silent_moment(self):
-        v, _ = classify_at(NIGHT, at("02:08:00"))
+        v, _ = classify_at(NIGHT, at("02:09:00"))
         self.assertEqual(v["BF-07"]["status"], "theft")
         self.assertEqual(v["X-01"]["status"], "normal")
 
     def test_anchor_a05_stays_clean(self):
-        for t in ("02:08:00", "02:12:00", "02:18:00"):
+        for t in ("02:09:00", "02:12:00", "02:18:00"):
             self.assertEqual(NIGHT["anchor_states"][("A05", __import__("datetime").datetime.fromisoformat(at(t)))]["status"], "clean")
 
 

@@ -130,6 +130,7 @@ ANCHORS = [
     ("A07", "Marijampolė (Via Baltica)", 54.560, 23.350),
     ("A08", "Panevėžys (Via Baltica)", 55.730, 24.330),
     ("A09", "Šiauliai (A9/A12)", 55.920, 23.330),
+    ("A10", "Kėdainiai (Via Baltica)", 55.300, 24.060),
 ]
 
 
@@ -141,15 +142,16 @@ ANCHORS = [
 REGIONAL = dict(lat=55.35, lon=21.85, radius_km=50, edge_km=6,
                 start=at(2, 5), end=at(2, 20), anchor="A02")
 
-# 2. Theft at the A1 truck stop at Vosyliškės, east of Kaunas. From 02:08 the
+# 2. Theft at the A1 truck stop at Vosyliškės, east of Kaunas. From 02:09 the
 #    thieves jam GPS and mobile data in BF-07 together, so BF-07 goes SILENT:
 #    no records at all. For a few minutes the trucks parked beside it flag
 #    jamming (they keep 4G, so they keep reporting): X-01 at ~35 m loses its
 #    fix (2), X-02 at ~70 m gets a warning (1). A truck passing on the A1
-#    flags noise ~200 m away. Anchor A05, 2 km away, stays clean.
-JAMMER = dict(lat=54.88623, lon=24.18347, jam_m=50, noise_m=260,
-              start=at(2, 8), end=at(2, 13) + STEP)
-SILENT = dict(truck="BF-07", start=at(2, 8), end=at(2, 20))
+#    flags noise ~200 m away; a slow truck drives through the ring and flags
+#    jamming for about a minute. Anchor A05, 2 km away, stays clean.
+JAMMER = dict(lat=54.88623, lon=24.18347, jam_m=50, noise_m=215,
+              start=at(2, 9), end=at(2, 14) + STEP)
+SILENT = dict(truck="BF-07", start=at(2, 9), end=at(2, 20))
 
 # 2b. From 02:20 the thieves drive BF-07 away along A1 towards Vilnius.
 #     It stays jammed with no fix, so its reported position stays frozen at
@@ -218,9 +220,25 @@ OTHER_FLEETS = [
     ("X-16", ("drive", "A1", 8, -1, 80)),
     ("X-18", ("drive", "VIA_BALTICA", 4, -1, 78)),
     ("X-23", ("drive", "A1", 10, +1, 82)),
-    ("X-24", ("drive", "A1", 11, -1, 87.5)),          # passes the jammer ~200 m, 02:10
-    ("X-27", ("drive", "A1", 9, +1, 77.2)),           # passes the jammer ~200 m, 02:08
+    ("X-24", ("drive", "A1", 11, -1, 32, 8.7)),       # slow, drives through the ring 02:12:30-02:13:00
+    ("X-27", ("drive", "A1", 9, +1, 71.1)),           # passes the jammer ~200 m, 02:09
     ("X-30", ("park", 55.5320, 22.9100)),              # Kryžkalnis truck stop
+    # Quiet context trucks, away from every event (45 trucks in total).
+    ("X-31", ("drive", "VIA_BALTICA", 0, +1, 80)),
+    ("X-32", ("drive", "VIA_BALTICA", 6, +1, 82)),
+    ("X-33", ("drive", "VIA_BALTICA", 8, -1, 78)),
+    ("X-34", ("drive", "A9", 1, +1, 80)),
+    ("X-35", ("drive", "A9", 1, -1, 76)),
+    ("X-36", ("drive", "A12", 0, +1, 74)),
+    ("X-37", ("drive", "A1", 13, -1, 80)),
+    ("X-38", ("drive", "A1", 12, +1, 84)),
+    ("X-39", ("drive", "A1", 6, +1, 80)),
+    ("X-40", ("park", 54.9000, 23.9200)),              # Kaunas
+    ("X-41", ("park", 54.6900, 25.2500)),              # Vilnius
+    ("X-42", ("park", 55.9300, 23.3200)),              # Šiauliai
+    ("X-43", ("park", 55.7300, 24.3700)),              # Panevėžys
+    ("X-44", ("park", 54.5600, 23.3500)),              # Marijampolė
+    ("X-45", ("park", 55.2900, 24.0700)),              # Kėdainiai
 ]
 
 
@@ -254,7 +272,7 @@ def true_position(plan, start_km, speed, t):
     """Where the truck really is at time t, and whether it is moving."""
     if plan[0] == "park":
         return plan[1], plan[2], 0.0
-    _, route, wp, direction, _ = plan
+    route, wp, direction = plan[1:4]
     pts = route_points(route, direction)
     hours = (t - NIGHT_START).total_seconds() / 3600
     lat, lon, moving = point_along(pts, start_km + speed * hours)
@@ -264,12 +282,13 @@ def true_position(plan, start_km, speed, t):
 def start_km_of(plan):
     if plan[0] == "park":
         return 0.0
-    _, route, wp, direction, _ = plan
+    route, wp, direction = plan[1:4]
     pts = route_points(route, direction)
     idx = expanded_route(route)[1][wp]
     if direction < 0:
         idx = len(pts) - 1 - idx
-    return sum(distance_km(*a, *b) for a, b in zip(pts[:idx], pts[1:idx + 1]))
+    offset = plan[5] if len(plan) > 5 else 0.0   # optional extra km after the waypoint
+    return sum(distance_km(*a, *b) for a, b in zip(pts[:idx], pts[1:idx + 1])) + offset
 
 
 # --- Simulation --------------------------------------------------------------
@@ -439,7 +458,7 @@ def main():
     print("Events:")
     labels = {
         "regional": "02:05-02:20 regional interference, SW Lithuania (A02 jammed)",
-        "theft":    "02:08-02:20 BF-07 silent at the A1 truck stop, neighbours flag jamming; "
+        "theft":    "02:09-02:20 BF-07 silent at the A1 truck stop, neighbours flag jamming; "
                     "02:20- BF-07 driven away at 40 km/h, still jammed, position frozen",
         "fault":    "02:10-      device fault near Vilnius",
         "spoofing": "02:15-02:25 spoofing at Klaipėda port (A01 spoofed)",

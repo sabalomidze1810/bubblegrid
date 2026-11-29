@@ -229,9 +229,46 @@ body.side-collapsed #strip { transform: none; opacity: 1; pointer-events: auto; 
 
 .maplibregl-canvas { cursor: default; }
 body.touring, body.touring * { cursor: none !important; }
-/* During the tour: sidebar collapsed, timeline hidden, no hover on the map */
-body.touring #timeline, body.touring #zoom { display: none; }
+/* During the tour: legend, list, strip and timeline hidden; no hover on the map */
+body.touring #timeline, body.touring #zoom, body.touring #legend, body.touring #strip, body.touring #alerts { display: none; }
 body.touring #map { pointer-events: none; }
+body.tour-detail #side .side-head, body.tour-detail #list { display: none; }
+body.tour-detail #side #card { border-top: 0; }
+body.tour-detail #side { bottom: auto; max-height: calc(100% - 96px - 128px); }
+/* 9.5–13 s: map only (the footnote stays) */
+body.tour-bare #brand, body.tour-bare #chips, body.tour-bare #topright, body.tour-bare #caption,
+body.tour-bare #scrim, body.tour-bare #edge, body.tour-bare .lbl.callout { opacity: 0 !important; transition: opacity 0.3s; }
+#brand, #chips, #topright { transition: opacity 0.4s; }
+/* Emergency modal (tour): dark backdrop, coral border, scale + fade */
+#modal { position: fixed; inset: 0; z-index: 6; display: none; align-items: center; justify-content: center;
+         background: rgba(3, 6, 13, 0.4); }
+#modal.open { display: flex; animation: m-fade 0.35s ease both; }
+#modal.closing { display: flex; animation: m-fade 0.3s ease reverse both; pointer-events: none; }
+#modal.open .m-card { animation: m-pop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+#modal.closing .m-card { animation: m-pop 0.3s ease reverse both; }
+@keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+.m-card { width: 580px; padding: 26px 30px 24px; background: rgba(3, 6, 13, 0.94); border: 1.5px solid var(--theft);
+          border-radius: var(--radius); }
+.m-title { font-family: var(--display); font-size: 28px; font-weight: 600; color: var(--theft); letter-spacing: 0.01em; }
+.m-line { margin-top: 10px; font-size: 18px; }
+.m-buttons { display: flex; gap: 12px; margin-top: 22px; }
+.m-buttons button { height: 44px; padding: 0 26px; border-radius: var(--radius); font-family: var(--display); font-size: 18px; font-weight: 600; }
+.m-inspect { background: var(--theft); color: #03060d; transition: transform 0.12s, filter 0.12s; }
+.m-inspect.pressed { transform: scale(0.95); filter: brightness(0.85); }
+.m-dismiss { border: 1px solid var(--hair); color: var(--muted); }
+/* Fake cursor for the recording */
+#cursor { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+#cursor.on { opacity: 1; }
+#cursor::after { content: ''; position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+                 border: 2px solid #fff; opacity: 0; transform: scale(0.3); }
+#cursor.click::after { animation: ripple 0.6s ease-out; }
+@keyframes ripple { 0% { opacity: 0.9; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.6); } }
+/* BF-07: ID and silence timer together on one pill, above-right of the ring */
+.lbl.truck.idpill { display: flex; gap: 9px; align-items: baseline; padding: 4px 10px; background: rgba(3, 6, 13, 0.86);
+                    border: 1px solid currentColor; border-radius: var(--radius); text-shadow: none; font-size: 15px; line-height: 18px; }
+.lbl.truck.idpill b { font-weight: 600; }
+.lbl.truck.idpill .tm { color: var(--text); font-weight: 400; }
 /* Comparison card (tour, from 24 s): bottom centre, above the footnote */
 #compare { position: absolute; z-index: 3; left: 50%; bottom: 46px; transform: translate(-50%, 12px); opacity: 0;
            transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); pointer-events: none;
@@ -305,6 +342,14 @@ body.touring #map { pointer-events: none; }
 </div>
 
 <div id="compare"></div>
+<div id="modal">
+  <div class="m-card" role="alertdialog" aria-label="Emergency">
+    <div class="m-title">⚠ EMERGENCY · High theft risk</div>
+    <div class="m-line"></div>
+    <div class="m-buttons"><button class="m-inspect">Inspect</button><button class="m-dismiss">Dismiss</button></div>
+  </div>
+</div>
+<div id="cursor"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M3 2l15 11.5-6.6.9 3.9 7.6-2.9 1.4-3.8-7.6L3 20z" fill="#fff" stroke="#03060d" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
 <div id="foot"></div>
 <pre id="debug" style="display:none"></pre>
 
@@ -791,8 +836,23 @@ function layoutLabels(trucks, styles, bubbles, anchorFeatures, sel, callouts = [
     if (t.fleet !== 'bf') return;
     const s = styles[i], incident = t.status !== 'normal' && matchesFilter(t.status);
     if (!(incident || t.key === sel)) { later.push([t, s]); return; }
-    const timer = t.silent ? `<span class="timer">Silent ${Math.floor(silentSeconds(t.key) / 60)} min</span>` : '';
-    const L = labelEl('t:' + t.key, 'truck', t.id + timer, t.status === 'normal' ? COLORS.normal : COLORS[t.status]);
+    const color = t.status === 'normal' ? COLORS.normal : COLORS[t.status];
+    if (t.silent) {
+      // ID + silence timer on one pill, above-right of the theft ring (never on the ring or the dot)
+      const L = labelEl('t:' + t.key, 'truck idpill', `<b>${t.id}</b><span class="tm">Silent ${Math.floor(silentSeconds(t.key) / 60)} min</span>`, color);
+      const ring = bubbles.find(b => b.status === 'theft');
+      const rPx = ring ? ring.radius_m * ring.grow * pxPerMetre(ring.lat) : 0;
+      const cands = [];
+      if (rPx >= 24) for (const ang of [45, 35, 55, 25, 65, 15]) {
+        const p = map.project(offsetLatLon(ring.lat, ring.lon, ring.radius_m * ring.grow, ang));
+        cands.push({ x: p.x + 8, y: p.y - L.h - 8, w: L.w, h: L.h });
+      }
+      const p = pos.get(t.key);
+      cands.push({ x: p.x + s.r + 14, y: p.y - s.r - 14 - L.h, w: L.w, h: L.h }, ...besideDot(L, p, s.r + 11));
+      show(L, cands.find(fits) || cands[0]);
+      return;
+    }
+    const L = labelEl('t:' + t.key, 'truck', t.id, color);
     const cands = besideDot(L, pos.get(t.key), s.r + (t.key === sel ? 11 : 4));
     show(L, cands.find(fits) || cands[0]);
   });
@@ -917,6 +977,13 @@ function renderMap(now) {
   const styles = trucks.map(t => truckStyle(t, sel));
   const bubbles = interpolatedBubbles(now);
   spreadInsideTheftBubble(trucks, styles, bubbles);
+  // A truck's jamming flag belongs to its 30 s report; once a moving truck has driven out of
+  // the ring (positions are interpolated), show it as normal again.
+  const ring = bubbles.find(b => b.status === 'theft');
+  trucks.forEach((t, i) => {
+    if (!styles[i].flash) return;
+    if (!ring || km(t, ring) * 1000 > ring.radius_m * 1.1) styles[i] = truckStyle({ ...t, jamming: 0 }, sel);
+  });
 
   map.getSource('trucks').setData({ type: 'FeatureCollection', features: trucks.map((t, i) => ({
     type: 'Feature', geometry: { type: 'Point', coordinates: [t.lon, t.lat] }, properties: { key: t.key, ...styles[i] } })) });
@@ -1272,37 +1339,38 @@ function updateCaption(now) {
 
 // ---------- demo tour (press D, Esc stops) ----------
 let tour = null;
-// The 30-second video: one idea, "anchor jammed → regional; anchor clean → theft".
+// The 20-second video: one idea, "anchor jammed → regional; anchor clean → theft".
 // Driven by WALL-CLOCK keyframes (seconds since D), not by the data clock, so every
 // recording is identical. Everything below is display; the verdicts come from night.json.
-const TOUR_LENGTH = 30.0;
+const TOUR_LENGTH = 20.0;
 const TOUR_CLOCK = [   // [wall seconds, data time]
-  [0, '02:00:00'], [3, '02:04:00'], [4, '02:05:00'], [10, '02:07:30'], [12, '02:07:30'], [22, '02:11:00'], [30, '02:11:00'],
+  [0, '02:00:00'], [1.5, '02:04:00'], [2.3, '02:05:00'], [5.5, '02:07:00'], [7.0, '02:08:45'],
+  [9.5, '02:11:00'], [13.0, '02:11:00'], [17.0, '02:13:30'], [20.0, '02:13:30'],
 ];
-const TOUR_REGIONAL_ON = 4.0;   // regional trucks, area and anchor turn amber together
-const TOUR_LINK_ON = 17.5;      // dashed line to the clean anchor, pulse, callout
-const TOUR_BANNER_ON = 22.0;
-const TOUR_COMPARE_ON = 24.0;
+const TOUR_REGIONAL_ON = 2.3;   // regional trucks, area and anchor turn amber together
+const TOUR_BARE = [9.5, 10.5];  // map only, no panels
+const TOUR_MODAL = { open: 10.5, cursorFrom: 11.5, cursorAt: 12.3, click: 12.4, close: 13.0 };
+const TOUR_DETAIL_ON = 13.0;    // detail panel slides in after Inspect
+const TOUR_LINK_ON = 13.4;      // dashed line to the clean anchor, pulse, callout
+const TOUR_COMPARE_ON = 17.0;
 const TOUR_CAPTIONS = [         // [from, to, caption]; the first is filled in from the data
-  [0, 3, null],
-  [3, 10, { kicker: 'West Lithuania', accent: 'regional', text: 'Wide interference, anchor jammed too. <em>Keep driving.</em>' }],
-  [12, 22, { kicker: 'Kaunas, A1 truck stop', accent: 'theft', text: 'Only 200 m. <em>Anchor 2 km away is clean.</em>' }],
+  [0, 1.5, null],
+  [1.5, 5.5, { kicker: 'West Lithuania', accent: 'regional', text: 'Regional interference. <em>Keep driving.</em>' }],
+  [13.0, 17.0, { kicker: 'Kaunas, A1 truck stop', accent: 'theft', text: 'Only 200 m. <em>Anchor 2 km away is clean.</em>' }],
 ];
-const TOUR_BANNER = { title: 'Likely theft', line: 'BF-07 · Kaunas A1 truck stop · 02:08', action: 'Likely theft. Call the driver. No answer → police.' };
 const TOUR_COMPARE = 'West: anchor jammed → <b class="r">REGIONAL</b><span class="sep">|</span>Kaunas: anchor clean → <b class="t">THEFT</b>';
 
 function tourCameras() {
   const theft = D.moments.find(m => m.bubbles.some(b => b.status === 'theft')).bubbles.find(b => b.status === 'theft');
   const reg = D.moments.find(m => m.bubbles.some(b => b.status === 'regional')).bubbles.find(b => b.status === 'regional');
   const a05 = D.anchors.find(a => a.id === theft.anchors[0]);
-  const cam = (bounds, padding) => { const c = map.cameraForBounds(bounds, { padding }); return { center: c.center.toArray ? c.center.toArray() : [c.center.lng, c.center.lat], zoom: c.zoom }; };
+  const cam = (bounds, padding) => { const c = map.cameraForBounds(bounds, { padding }); return { center: [c.center.lng, c.center.lat], zoom: c.zoom }; };
   const overview = cam(LITHUANIA, 10);
   const west = cam(boundsOf([reg], reg.radius_m * 1.15), 30);
   const stop = { center: [theft.lon, theft.lat], zoom: 15.6 };
   const both = cam(boundsOf([theft, a05], 260), { top: 150, bottom: 40, left: 60, right: 60 });
-  // [wall seconds, camera]; eased between keys, panning first so long flights stay smooth
-  return [[0, overview], [3, { ...overview, zoom: overview.zoom + 0.08 }], [5.5, west], [10, { ...west, zoom: west.zoom + 0.1 }],
-          [12, stop], [16.5, { ...stop, zoom: stop.zoom + 0.15 }], [19, both], [TOUR_LENGTH, { ...both, zoom: both.zoom + 0.12 }]];
+  return [[0, overview], [1.5, { ...overview, zoom: overview.zoom + 0.05 }], [3.2, west], [5.9, { ...west, zoom: west.zoom + 0.08 }],
+          [7.0, stop], [13.0, { ...stop, zoom: stop.zoom + 0.2 }], [15.0, both], [TOUR_LENGTH, { ...both, zoom: both.zoom + 0.1 }]];
 }
 function keyframe(keys, s, mix) {
   if (s <= keys[0][0]) return keys[0][1];
@@ -1316,31 +1384,55 @@ function runTour() {
   if (tour) return;
   closePopup(); select(null); setView('dispatcher'); setFilter('all'); setSidebar(true);
   S.playing = false; S.autoCam = false; A.ack.clear(); A.toasts = []; A.bannerKey = A.toastKey = '-';
-  const clock = TOUR_CLOCK.map(([s, t]) => [s, indexOfTime(t)]);
-  const caps = TOUR_CAPTIONS.map(([a, b, c]) => [a, b, c || { kicker: '02:00',
-    text: `${D.moments[0].trucks.length} trucks · ${D.anchors.length} Galileo anchors · 02:00` }]);
-  tour = { t0: performance.now(), clock, caps, cams: tourCameras(), done: false, bannerShown: false };
+  // any hh:mm:ss works here, also between the 30-second data steps
+  const toSec = t => t.split(':').reduce((a, v) => a * 60 + Number(v), 0);
+  const clock = TOUR_CLOCK.map(([s, t]) => [s, (toSec(t) - toSec(D.meta.start)) / D.meta.step_s]);
+  const caps = TOUR_CAPTIONS.map(([a, b, c]) => [a, b, c || { kicker: 'Lithuania, 02:00',
+    text: `${D.moments[0].trucks.length} trucks · ${D.anchors.length} Galileo anchors` }]);
+  tour = { t0: performance.now(), clock, caps, cams: tourCameras(), done: false, clicked: false };
   document.body.classList.add('touring');
+  document.body.classList.remove('tour-bare', 'tour-detail');
   $('#compare').classList.remove('on');
   $('#alerts').innerHTML = '';
+  $('#modal').className = '';
+  $('#cursor').className = '';
 }
 function tourFrame(now) {
-  const s = Math.min(TOUR_LENGTH, (now - tour.t0) / 1000);
+  // window.__tourAt (debug only) freezes the tour at a given second for inspection
+  const s = window.__tourAt ?? Math.min(TOUR_LENGTH, (now - tour.t0) / 1000);
   S.tf = keyframe(tour.clock, s, (a, b, k) => lerp(a, b, k));
   S.regionalLevel = Math.max(0, Math.min(1, (s - TOUR_REGIONAL_ON) / 0.8));
   S.linkLevel = Math.max(0, Math.min(1, (s - TOUR_LINK_ON) / 0.8));
-  const cam = keyframe(tour.cams, s, (a, b, k) => {
-    const kc = easeInOutCubic(Math.min(1, k / 0.6)), kz = easeInOutCubic(k);
+  map.jumpTo(keyframe(tour.cams, s, (a, b, k) => {
+    const kc = easeInOutCubic(Math.min(1, k / 0.6)), kz = easeInOutCubic(k);   // pan first, then zoom
     return { center: [lerp(a.center[0], b.center[0], kc), lerp(a.center[1], b.center[1], kc)], zoom: lerp(a.zoom, b.zoom, kz) };
-  });
-  map.jumpTo(cam);
+  }));
   const cap = tour.caps.find(([a, b]) => s >= a && s < b);
   S.captionOverride = cap ? cap[2] : null;
-  if (s >= TOUR_BANNER_ON && !tour.bannerShown) {
-    tour.bannerShown = true;
-    flashEdges();
-    $('#alerts').innerHTML = `<div class="banner"><div class="b-eyebrow">New · ${esc(TOUR_BANNER.title)}</div><div class="b-buttons"></div>` +
-      `<div class="b-line">${esc(TOUR_BANNER.line)}</div><div class="b-action">${esc(TOUR_BANNER.action)}</div></div>`;
+  // 9.5–13: map only, then the emergency modal (panels stay away until Inspect)
+  document.body.classList.toggle('tour-bare', s >= TOUR_BARE[0] && s < TOUR_DETAIL_ON);
+  const M = TOUR_MODAL, modal = $('#modal');
+  if (s >= M.open && s < M.close && !modal.classList.contains('open')) {
+    const c = moment().incidents['BF-07'];
+    const mins = Math.floor(silentSeconds('BF-07') / 60);
+    modal.querySelector('.m-line').textContent = `BF-07 · ${c ? c.place : ''} · silent ${mins} min`;
+    modal.className = 'open';
+  }
+  const cur = $('#cursor'), btn = modal.querySelector('.m-inspect');
+  if (s >= M.cursorFrom && s < M.close) {
+    const r = btn.getBoundingClientRect(), k = easeInOutCubic(Math.min(1, (s - M.cursorFrom) / (M.cursorAt - M.cursorFrom)));
+    const x0 = innerWidth * 0.72, y0 = innerHeight * 0.82, x1 = r.left + r.width * 0.55, y1 = r.top + r.height * 0.6;
+    cur.style.transform = `translate(${lerp(x0, x1, k)}px, ${lerp(y0, y1, k)}px)`;
+    cur.className = 'on' + (s >= M.click ? ' click' : '');
+    btn.classList.toggle('pressed', s >= M.click && s < M.click + 0.35);
+  }
+  if (s >= M.close && modal.classList.contains('open')) {
+    modal.className = 'closing';
+    cur.className = '';
+    S.pinned = 'BF-07';                  // what Inspect opens
+    document.body.classList.add('tour-detail');
+    setSidebar(false);
+    uiKey = '';
   }
   $('#compare').classList.toggle('on', s >= TOUR_COMPARE_ON);
   if (s >= TOUR_LENGTH) tour.done = true;   // hold the last frame; no loop. Esc returns to the page.
@@ -1348,9 +1440,11 @@ function tourFrame(now) {
 function stopTour() {
   if (!tour) return;
   tour = null;
-  S.captionOverride = null; S.linkLevel = 0;
-  document.body.classList.remove('touring');
+  S.captionOverride = null; S.linkLevel = 0; S.pinned = null;
+  document.body.classList.remove('touring', 'tour-bare', 'tour-detail');
   $('#compare').classList.remove('on');
+  $('#modal').className = '';
+  $('#cursor').className = '';
   A.bannerKey = A.toastKey = '-';
   setSidebar(false);
 }

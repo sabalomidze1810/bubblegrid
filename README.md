@@ -20,7 +20,7 @@ silent with nothing unusual around it is likely a fault.
 
 ![Dispatcher screen at 02:12: a parked truck has gone silent at the Kaunas A1 truck stop, the 200 m bubble, the clean anchor 2 km away and the "Likely theft. Call the police." card](docs/dispatcher.png)
 
-*The dispatcher screen at 02:12 in the simulated night: BF-07 has gone silent at
+*The dispatcher screen in the simulated night: BF-07 has gone silent at
 the Kaunas A1 truck stop, two trucks parked beside it flag jamming, the bubble
 is about 200 m, and the anchor 2 km away is clean.*
 
@@ -36,7 +36,7 @@ cd web
 python -m http.server          # then open http://localhost:8000
 ```
 
-On the page, press **D** for the 30-second guided tour (press **Esc** to stop it),
+On the page, press **D** for the 20-second guided tour (press **Esc** to stop it),
 or use **Play**, the timeline, the filter chips and the *Dispatcher / Network view*
 toggle. Click a truck, an incident or an anchor (diamond) to see why.
 
@@ -81,14 +81,14 @@ example, the anchor itself is jammed; that is not counted as spoofing).
 ## The simulated night
 
 One night over Lithuania, 3 Nov 2026, 02:00–02:30, a report every 30 seconds:
-45 trucks (15 from "Baltic Freight", whose dispatcher we play, and 30 from
-other fleets, shown anonymously) and 9 anchors along the A1, Via Baltica and
+50 trucks (15 from "Baltic Freight", whose dispatcher we play, and 35 from
+other fleets, shown anonymously) and 10 anchors along the A1, Via Baltica and
 around Šiauliai.
 
 | Time | Event |
 |---|---|
 | 02:05–02:20 | Regional interference in the west (Klaipėda–Šilutė–Tauragė); the Klaipėda anchor is jammed |
-| 02:08 | Theft at the A1 truck stop near Kaunas: BF-07 goes silent; X-01 and X-02 beside it and two passing trucks flag jamming; the anchor 2 km away stays clean |
+| 02:09 | Theft at the A1 truck stop near Kaunas: BF-07 goes silent; X-01 and X-02 beside it flag jamming, one truck passes ~200 m away, and a slow truck drives through the ring and flags jamming for about a minute; the anchor 2 km away stays clean |
 | 02:10 | Device fault: BF-12 near Vievis loses its fix with no jamming |
 | 02:15–02:25 | Spoofing at Klaipėda port: the anchor's Galileo signatures fail |
 | 02:20 | BF-07 reappears, driven away with its GPS position frozen |
@@ -97,7 +97,7 @@ The dispatcher page and the tour show two cases only, regional interference
 and theft, to make one point: **anchor jammed → regional; anchor clean → theft.**
 Fault and spoofing are still classified and tested in Python, but `export.py`
 leaves those trucks and the spoofed anchor out of `night.json`, so the page
-shows 30 trucks and 8 anchors.
+shows 45 trucks and 9 anchors.
 
 Tracker fields mimic Teltonika: `gnss_status` (AVL 69: 1 = fix, 2 = no fix),
 `jamming` (AVL 318: 0 none, 1 warning, 2 critical), ignition, speed and
