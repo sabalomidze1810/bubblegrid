@@ -279,6 +279,10 @@ body.tour-bare #scrim, body.tour-bare #edge, body.tour-bare .lbl.callout { opaci
 #compare b.r { color: var(--regional); }
 #compare b.t { color: var(--theft); }
 #compare .sep { color: var(--muted); margin: 0 18px; }
+#compare.summary { display: grid; gap: 7px; white-space: nowrap; font-size: 19px; padding: 16px 24px; }
+#compare.summary b { display: inline-block; width: 150px; letter-spacing: 0.02em; }
+#compare b.f { color: var(--fault); }
+#compare b.s { color: var(--spoofing); }
 </style>
 </head>
 <body>
@@ -300,10 +304,11 @@ body.tour-bare #scrim, body.tour-bare #edge, body.tour-bare .lbl.callout { opaci
     <div class="legend-item"><span class="ldot" style="background:var(--normal)"></span>Normal</div>
     <div class="legend-item"><span class="ldot" style="background:var(--regional)"></span>Regional</div>
     <div class="legend-item"><span class="ldot" style="background:var(--theft)"></span>Likely theft</div>
-    <div class="legend-item"><span class="ldot dashed"></span>Silent</div>
+    <div class="legend-item"><span class="ldot" style="background:var(--spoofing)"></span>Spoofing</div>
+    <div class="legend-item"><span class="ldot dashed"></span>Silent or fault</div>
     <div class="legend-item"><span class="ldiamond"></span>Galileo anchor</div>
   </div>
-  <div class="toggle hidden">
+  <div class="toggle">
     <button data-view="dispatcher" class="active">Dispatcher view</button>
     <button data-view="network">Network view</button>
   </div>
@@ -359,7 +364,8 @@ const COLORS = { normal: '#9ff3da', regional: '#ffb547', theft: '#ff7a59', fault
 const ANCHOR_COLORS = { clean: '#3fdca0', jammed: '#ffb547', spoofed: '#a78bfa' };   // a hit anchor takes the colour of what hit it
 const SEVERITY = { theft: 4, spoofing: 3, fault: 2, regional: 1, normal: 0 };
 const LIST_ORDER = { theft: 0, spoofing: 1, fault: 2, regional: 3, normal: 9 };
-const CHIPS = [['all', 'All'], ['attention', 'Needs attention'], ['theft', 'Theft'], ['regional', 'Regional']];
+const CHIPS = [['all', 'All'], ['attention', 'Needs attention'], ['theft', 'Theft'],
+               ['regional', 'Regional'], ['fault', 'Faults'], ['spoofing', 'Spoofing']];
 const LITHUANIA = [[20.93, 53.89], [26.84, 56.45]];
 const PAD = { top: 84, bottom: 132, left: 336, right: 448 };
 const CITIES = [
@@ -1035,6 +1041,9 @@ function renderMap(now) {
   if (regionalAnchorId && S.regionalLevel > 0.5)
     callouts.push({ id: regionalAnchorId, color: ANCHOR_COLORS.jammed, opacity: S.regionalLevel,
                     title: `Anchor ${regionalAnchorId} · JAMMED too`, sub: 'Wide area → regional' });
+  for (const f of m.anchors) if (f.status === 'spoofed')
+    callouts.push({ id: f.id, color: ANCHOR_COLORS.spoofed, opacity: 1,
+                    title: `Anchor ${f.id} · SPOOFED`, sub: 'Galileo signatures fail → positions untrusted' });
   if (theftAnchor && linkLevel > 0.5)
     callouts.push({ id: theftAnchor.id, color: ANCHOR_COLORS.clean, opacity: linkLevel,
                     title: `Anchor ${theftAnchor.id} · ${Math.round(km(theftB, theftAnchor))} km · CLEAN`, sub: 'Only this spot → local jammer' });
@@ -1392,7 +1401,7 @@ function runTour() {
   tour = { t0: performance.now(), clock, caps, cams: tourCameras(), done: false, clicked: false };
   document.body.classList.add('touring');
   document.body.classList.remove('tour-bare', 'tour-detail');
-  $('#compare').classList.remove('on');
+  $('#compare').innerHTML = TOUR_COMPARE; $('#compare').classList.remove('on', 'summary');
   $('#alerts').innerHTML = '';
   $('#modal').className = '';
   $('#cursor').className = '';
@@ -1437,12 +1446,96 @@ function tourFrame(now) {
   $('#compare').classList.toggle('on', s >= TOUR_COMPARE_ON);
   if (s >= TOUR_LENGTH) tour.done = true;   // hold the last frame; no loop. Esc returns to the page.
 }
+// The full demo (F key, about 45 s): all four cases, each with its decision card,
+// ending on a summary. Wall-clock keyframes, like the D tour.
+const FULL_TOUR = {
+  length: 45.0,
+  clock: [[0, '02:00:00'], [3, '02:04:00'], [3.8, '02:05:00'], [9, '02:07:30'], [11, '02:08:45'], [19, '02:11:30'],
+          [21, '02:13:00'], [26, '02:14:30'], [28, '02:15:30'], [34, '02:17:00'], [37, '02:18:00'], [45, '02:18:00']],
+  regionalOn: 3.8,
+  linkOn: 15.0,
+  pins: [[13, 19, 'BF-07'], [21.5, 26, 'BF-12'], [28.5, 34, 'BF-03']],   // detail card shown for these
+  summaryOn: 37.5,
+  captions: [
+    [0, 3, null],
+    [3.8, 9, { kicker: 'West Lithuania', accent: 'regional', text: 'Many trucks hit, the anchor is jammed too. <em>Regional interference: keep driving.</em>' }],
+    [11, 19, { kicker: 'Kaunas, A1 truck stop', accent: 'theft', text: 'BF-07 goes silent. Only 200 m hit, the anchor 2 km away is clean. <em>Likely theft.</em>' }],
+    [21, 26, { kicker: 'Near Vievis', accent: 'fault', text: 'BF-12 lost its fix, but no jamming and the trucks around it are fine. <em>Device fault.</em>' }],
+    [28, 34, { kicker: 'Klaipėda port', accent: 'spoofing', text: 'The anchor sees faked Galileo signals; positions jump. <em>Spoofing: do not trust positions.</em>' }],
+  ],
+};
+const FULL_SUMMARY =
+  '<div><b class="r">Regional</b> wide area, anchor jammed too → keep driving</div>' +
+  '<div><b class="t">Likely theft</b> one truck silent, 200 m bubble, anchor clean → call the police</div>' +
+  '<div><b class="f">Device fault</b> no fix, no jamming, neighbours fine → check the tracker</div>' +
+  '<div><b class="s">Spoofing</b> anchor signatures fail → do not trust positions</div>';
+
+const toSecs = t => t.split(':').reduce((a, v) => a * 60 + Number(v), 0);
+function fullTourCameras() {
+  const at = t => D.moments[indexOfTime(t)];
+  const theft = D.moments.find(m => m.bubbles.some(b => b.status === 'theft')).bubbles.find(b => b.status === 'theft');
+  const reg = D.moments.find(m => m.bubbles.some(b => b.status === 'regional')).bubbles.find(b => b.status === 'regional');
+  const spoof = at('02:16:00').bubbles.find(b => b.status === 'spoofing');
+  const fault = at('02:13:00').incidents['BF-12'];
+  const a05 = D.anchors.find(a => a.id === theft.anchors[0]);
+  const cam = (bounds, padding) => { const c = map.cameraForBounds(bounds, { padding }); return { center: [c.center.lng, c.center.lat], zoom: c.zoom }; };
+  const overview = cam(LITHUANIA, 10);
+  const west = cam(boundsOf([reg], reg.radius_m * 1.15), 30);
+  const stop = { center: [theft.lon, theft.lat], zoom: 15.6 };
+  const both = cam(boundsOf([theft, a05], 260), { top: 150, bottom: 40, left: 60, right: 60 });
+  const vievis = fault ? { center: [fault.lon, fault.lat], zoom: 12 } : overview;
+  const port = spoof ? cam(boundsOf([spoof], spoof.radius_m * 1.3), 40) : overview;
+  const z = (c, dz) => ({ ...c, zoom: c.zoom + dz });
+  return [[0, overview], [3, z(overview, 0.05)], [5, west], [9, z(west, 0.08)], [11, stop], [13, z(stop, 0.15)], [15, both], [19, z(both, 0.08)],
+          [21, vievis], [26, z(vievis, 0.15)], [28, port], [34, z(port, 0.1)], [37, overview], [FULL_TOUR.length, z(overview, 0.05)]];
+}
+function runFullTour() {
+  if (tour) return;
+  closePopup(); select(null); setView('dispatcher'); setFilter('all'); setSidebar(true);
+  S.playing = false; S.autoCam = false; A.ack.clear(); A.toasts = []; A.bannerKey = A.toastKey = '-';
+  const F = FULL_TOUR;
+  const clock = F.clock.map(([s, t]) => [s, (toSecs(t) - toSecs(D.meta.start)) / D.meta.step_s]);
+  const caps = F.captions.map(([a, b, c]) => [a, b, c || { kicker: 'Lithuania, 02:00',
+    text: `${D.moments[0].trucks.length} trucks · ${D.anchors.length} Galileo anchors` }]);
+  tour = { kind: 'full', t0: performance.now(), clock, caps, cams: fullTourCameras(), done: false, pin: null };
+  document.body.classList.add('touring');
+  document.body.classList.remove('tour-bare', 'tour-detail');
+  const cmp = $('#compare');
+  cmp.innerHTML = FULL_SUMMARY; cmp.classList.add('summary'); cmp.classList.remove('on');
+  $('#alerts').innerHTML = '';
+}
+function fullTourFrame() {
+  const F = FULL_TOUR;
+  const s = window.__tourAt ?? Math.min(F.length, (performance.now() - tour.t0) / 1000);
+  S.tf = keyframe(tour.clock, s, (a, b, k) => lerp(a, b, k));
+  S.regionalLevel = Math.max(0, Math.min(1, (s - F.regionalOn) / 0.8));
+  S.linkLevel = Math.max(0, Math.min(1, (s - F.linkOn) / 0.8));
+  map.jumpTo(keyframe(tour.cams, s, (a, b, k) => {
+    const kc = easeInOutCubic(Math.min(1, k / 0.6)), kz = easeInOutCubic(k);
+    return { center: [lerp(a.center[0], b.center[0], kc), lerp(a.center[1], b.center[1], kc)], zoom: lerp(a.zoom, b.zoom, kz) };
+  }));
+  const cap = tour.caps.find(([a, b]) => s >= a && s < b);
+  S.captionOverride = cap ? cap[2] : null;
+  const pin = F.pins.find(([a, b]) => s >= a && s < b);
+  const key = pin ? pin[2] : null;
+  if (key !== tour.pin) {               // the detail card for the case on screen
+    tour.pin = key;
+    S.pinned = key;
+    document.body.classList.toggle('tour-detail', !!key);
+    setSidebar(!key);
+    uiKey = '';
+  }
+  $('#compare').classList.toggle('on', s >= F.summaryOn);
+  if (s >= F.length) tour.done = true;
+}
+
 function stopTour() {
   if (!tour) return;
   tour = null;
   S.captionOverride = null; S.linkLevel = 0; S.pinned = null;
   document.body.classList.remove('touring', 'tour-bare', 'tour-detail');
-  $('#compare').classList.remove('on');
+  $('#compare').classList.remove('on', 'summary');
+  $('#compare').innerHTML = TOUR_COMPARE;
   $('#modal').className = '';
   $('#cursor').className = '';
   A.bannerKey = A.toastKey = '-';
@@ -1483,6 +1576,7 @@ function wire() {
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') { stopTour(); closePopup(); uiKey = ''; }
     else if ((e.key === 'd' || e.key === 'D') && !e.repeat) runTour();
+    else if ((e.key === 'f' || e.key === 'F') && !e.repeat) runFullTour();
     else if (e.key === ' ' && !tour) { e.preventDefault(); togglePlay(); }
   });
   document.fonts?.ready.then(() => { for (const L of labelEls.values()) L.html = null; });
@@ -1501,14 +1595,16 @@ function applyUrlState() {
 let lastNow = performance.now();
 const frameErrors = window.frameErrors = [];
 function loop(now) {
-  try { frame(now); } catch (e) { if (frameErrors.length < 20) frameErrors.push(String(e && e.stack || e)); }
+  // performance.now() rather than the rAF timestamp: identical in a normal browser, and it
+  // also keeps frame-by-frame video rendering (Chrome virtual time) consistent
+  try { frame(performance.now()); } catch (e) { if (frameErrors.length < 20) frameErrors.push(String(e && e.stack || e)); }
   requestAnimationFrame(loop);   // never let one bad frame stop the page
 }
 function frame(now) {
   const dt = Math.min(100, now - lastNow);
   lastNow = now;
   if (tour) {
-    if (!tour.done) tourFrame(now);
+    if (!tour.done) (tour.kind === 'full' ? fullTourFrame : tourFrame)(now);
   } else {
     advancePlayback(now, dt);
     // regional trucks, area and anchor change colour together (about 0.8 s)

@@ -20,7 +20,7 @@ from classifier import VERDICTS, classify_moment, distance_km, load
 OUT = Path(__file__).parent / "web" / "data" / "night.json"
 FLEET = "Baltic Freight"
 NOISE_OK_BELOW = 30  # anchor noise level above this fails the noise check
-HIDDEN_STATUSES = {"fault", "spoofing"}   # not shown in the two-case demo page
+HIDDEN_STATUSES = set()   # e.g. {"fault", "spoofing"} to leave cases out of night.json
 
 PLACES = [
     ("Klaipėda port", 55.700, 21.130),
@@ -119,13 +119,13 @@ def main():
     events, seen = [], set()
     moments = []
 
-    # The demo page shows two cases only: regional interference and theft.
-    # Fault and spoofing stay in the classifier and its tests, but trucks and
-    # anchors involved in them are left out of night.json entirely.
+    # Cases listed in HIDDEN_STATUSES (none by default) are left out of night.json:
+    # their trucks and anchors do not appear on the page at all.
     classified = [(t, *classify_moment(night, t)) for t in times]
     hidden = {tid for _, verdicts, _ in classified for tid, v in verdicts.items()
               if v["status"] in HIDDEN_STATUSES}
-    hidden_anchors = {aid for (aid, _), s in night["anchor_states"].items() if s["status"] == "spoofed"}
+    hidden_anchors = {aid for (aid, _), s in night["anchor_states"].items()
+                      if s["status"] == "spoofed" and "spoofing" in HIDDEN_STATUSES}
 
     for t, verdicts, areas in classified:
         areas = [a for a in areas if a["kind"] not in HIDDEN_STATUSES]
